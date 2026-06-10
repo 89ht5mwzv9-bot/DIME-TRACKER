@@ -1,0 +1,352 @@
+```html
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DIME Investment Tracker</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body{
+    font-family: Arial, sans-serif;
+    margin:20px;
+    background:#f5f5f5;
+}
+.container{
+    background:white;
+    padding:20px;
+    border-radius:10px;
+}
+h2,h3{
+    margin-top:20px;
+}
+input,select,button{
+    padding:8px;
+    margin:4px;
+}
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:10px;
+}
+th,td{
+    border:1px solid #ddd;
+    padding:8px;
+    text-align:center;
+}
+th{
+    background:#f0f0f0;
+}
+.summary{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+}
+.card{
+    background:#eef;
+    padding:10px;
+    border-radius:8px;
+    min-width:200px;
+}
+button{
+    cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>📈 DIME Investment Tracker</h2>
+
+<h3>เพิ่มรายการ</h3>
+
+<input type="date" id="date">
+
+<select id="stock">
+<option>QQQM</option>
+<option>NVDA</option>
+<option>TSLA</option>
+<option>KKP US500</option>
+<option>VOO</option>
+<option>NFLX</option>
+<option>MTS-GOLD</option>
+</select>
+
+<select id="type">
+<option>ซื้อ</option>
+<option>ขาย</option>
+<option>โอนเข้า</option>
+<option>โอนออก</option>
+<option>ปันผล</option>
+</select>
+
+<input type="number" id="qty" placeholder="จำนวนหุ้น">
+<input type="number" id="price" placeholder="ราคาหุ้น">
+<input type="number" id="amount" placeholder="จำนวนเงิน">
+<input type="text" id="note" placeholder="หมายเหตุ">
+
+<button onclick="addRecord()">บันทึก</button>
+<button onclick="exportCSV()">Export Excel</button>
+<button onclick="clearAll()">ล้างข้อมูล</button>
+
+<h3>สรุปพอร์ต</h3>
+
+<div class="summary">
+<div class="card">
+<b>เงินลงทุนรวม</b>
+<div id="totalInvest">0</div>
+</div>
+
+<div class="card">
+<b>เงินปันผลสะสม</b>
+<div id="totalDividend">0</div>
+</div>
+
+<div class="card">
+<b>เงินโอนเข้า</b>
+<div id="totalDeposit">0</div>
+</div>
+
+<div class="card">
+<b>เงินโอนออก</b>
+<div id="totalWithdraw">0</div>
+</div>
+</div>
+
+<h3>สรุปจำนวนหุ้นคงเหลือ</h3>
+
+<table>
+<thead>
+<tr>
+<th>หุ้น</th>
+<th>จำนวนคงเหลือ</th>
+</tr>
+</thead>
+<tbody id="stockSummary"></tbody>
+</table>
+
+<h3>รายการทั้งหมด</h3>
+
+<table id="recordTable">
+<thead>
+<tr>
+<th>วันที่</th>
+<th>ชื่อหุ้น</th>
+<th>ประเภท</th>
+<th>จำนวนหุ้น</th>
+<th>ราคาหุ้น</th>
+<th>จำนวนเงิน</th>
+<th>หมายเหตุ</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+
+<h3>กราฟจำนวนเงินตามหุ้น</h3>
+
+<canvas id="portfolioChart"></canvas>
+
+</div>
+
+<script>
+
+let records = JSON.parse(localStorage.getItem("investmentData")) || [];
+
+const stocks = [
+"QQQM",
+"NVDA",
+"TSLA",
+"KKP US500",
+"VOO",
+"NFLX",
+"MTS-GOLD"
+];
+
+let chart;
+
+function saveData(){
+    localStorage.setItem(
+        "investmentData",
+        JSON.stringify(records)
+    );
+}
+
+function addRecord(){
+
+    const record = {
+        date: document.getElementById("date").value,
+        stock: document.getElementById("stock").value,
+        type: document.getElementById("type").value,
+        qty: Number(document.getElementById("qty").value || 0),
+        price: Number(document.getElementById("price").value || 0),
+        amount: Number(document.getElementById("amount").value || 0),
+        note: document.getElementById("note").value
+    };
+
+    records.push(record);
+
+    saveData();
+    render();
+}
+
+function render(){
+
+    let tbody =
+    document.querySelector("#recordTable tbody");
+
+    tbody.innerHTML = "";
+
+    let totalInvest = 0;
+    let totalDividend = 0;
+    let totalDeposit = 0;
+    let totalWithdraw = 0;
+
+    let stockBalance = {};
+
+    stocks.forEach(s=>{
+        stockBalance[s]=0;
+    });
+
+    records.forEach(r=>{
+
+        let row = `
+        <tr>
+        <td>${r.date}</td>
+        <td>${r.stock}</td>
+        <td>${r.type}</td>
+        <td>${r.qty}</td>
+        <td>${r.price.toLocaleString()}</td>
+        <td>${r.amount.toLocaleString()}</td>
+        <td>${r.note}</td>
+        </tr>
+        `;
+
+        tbody.innerHTML += row;
+
+        if(r.type==="ซื้อ"){
+            totalInvest += r.amount;
+            stockBalance[r.stock]+=r.qty;
+        }
+
+        if(r.type==="ขาย"){
+            stockBalance[r.stock]-=r.qty;
+        }
+
+        if(r.type==="ปันผล"){
+            totalDividend += r.amount;
+        }
+
+        if(r.type==="โอนเข้า"){
+            totalDeposit += r.amount;
+        }
+
+        if(r.type==="โอนออก"){
+            totalWithdraw += r.amount;
+        }
+
+    });
+
+    document.getElementById("totalInvest").innerHTML =
+    totalInvest.toLocaleString();
+
+    document.getElementById("totalDividend").innerHTML =
+    totalDividend.toLocaleString();
+
+    document.getElementById("totalDeposit").innerHTML =
+    totalDeposit.toLocaleString();
+
+    document.getElementById("totalWithdraw").innerHTML =
+    totalWithdraw.toLocaleString();
+
+    let summary = "";
+
+    stocks.forEach(s=>{
+        summary += `
+        <tr>
+        <td>${s}</td>
+        <td>${stockBalance[s]}</td>
+        </tr>
+        `;
+    });
+
+    document.getElementById("stockSummary").innerHTML =
+    summary;
+
+    drawChart(stockBalance);
+
+}
+
+function drawChart(stockBalance){
+
+    const labels = Object.keys(stockBalance);
+    const data = Object.values(stockBalance);
+
+    if(chart){
+        chart.destroy();
+    }
+
+    chart = new Chart(
+        document.getElementById("portfolioChart"),
+        {
+            type:'bar',
+            data:{
+                labels:labels,
+                datasets:[{
+                    label:'จำนวนหุ้น',
+                    data:data
+                }]
+            }
+        }
+    );
+}
+
+function exportCSV(){
+
+    let csv =
+    "วันที่,ชื่อหุ้น,ประเภท,จำนวนหุ้น,ราคาหุ้น,จำนวนเงิน,หมายเหตุ\n";
+
+    records.forEach(r=>{
+        csv +=
+        `${r.date},${r.stock},${r.type},${r.qty},${r.price},${r.amount},${r.note}\n`;
+    });
+
+    const blob = new Blob(
+        ["\uFEFF"+csv],
+        {type:"text/csv;charset=utf-8;"}
+    );
+
+    const link =
+    document.createElement("a");
+
+    link.href =
+    URL.createObjectURL(blob);
+
+    link.download =
+    "DIME_Investment_Tracker.csv";
+
+    link.click();
+}
+
+function clearAll(){
+
+    if(confirm("ล้างข้อมูลทั้งหมด ?")){
+
+        records = [];
+
+        saveData();
+
+        render();
+    }
+}
+
+render();
+
+</script>
+
+</body>
+</html>
+```
